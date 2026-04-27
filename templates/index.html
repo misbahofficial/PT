@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Interactive Periodic Table</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a14;
+    --surface: #13131f;
+    --surface2: #1c1c2e;
+    --border: #2a2a40;
+    --text: #e8e8f0;
+    --text-muted: #888899;
+    --accent: #7c6af5;
+    --accent2: #5de0c5;
+    --cell-size: 62px;
+  }
+
+  body { font-family: 'Space Grotesk', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+  /* ── HEADER ── */
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    flex-wrap: wrap;
+    position: sticky; top: 0; z-index: 100;
+  }
+  .logo { font-family: 'Space Mono', monospace; font-size: 18px; font-weight: 700; color: var(--accent2); white-space: nowrap; }
+  .logo span { color: var(--text-muted); font-weight: 400; font-size: 13px; display: block; }
+
+  .search-wrap { flex: 1; min-width: 200px; max-width: 320px; position: relative; }
+  .search-wrap input {
+    width: 100%; padding: 8px 14px 8px 36px; border-radius: 8px;
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--text); font-family: inherit; font-size: 14px; outline: none;
+    transition: border-color .2s;
+  }
+  .search-wrap input:focus { border-color: var(--accent); }
+  .search-wrap .ic { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: 15px; }
+  #search-results { position: absolute; top: calc(100% + 4px); left: 0; right: 0; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; max-height: 220px; overflow-y: auto; z-index: 200; display: none; }
+  #search-results .sr-item { padding: 10px 14px; cursor: pointer; display: flex; gap: 10px; align-items: center; font-size: 13px; transition: background .15s; }
+  #search-results .sr-item:hover { background: var(--border); }
+  .sr-sym { font-family: 'Space Mono', monospace; font-weight: 700; font-size: 15px; min-width: 30px; }
+
+  .header-btns { display: flex; gap: 10px; margin-left: auto; }
+  .btn-pill {
+    padding: 8px 16px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--surface2); color: var(--text); font-family: inherit;
+    font-size: 13px; font-weight: 500; cursor: pointer; transition: all .2s;
+    text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn-pill:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-pill.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn-pill.primary:hover { background: #6a5ae0; border-color: #6a5ae0; color: #fff; }
+
+  /* ── FILTERS ── */
+  .filter-bar {
+    display: flex; gap: 8px; padding: 14px 24px; overflow-x: auto;
+    border-bottom: 1px solid var(--border); scrollbar-width: none;
+  }
+  .filter-bar::-webkit-scrollbar { display: none; }
+  .filter-chip {
+    padding: 5px 12px; border-radius: 20px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--text-muted); font-size: 12px;
+    cursor: pointer; transition: all .2s; white-space: nowrap; font-family: inherit;
+  }
+  .filter-chip:hover, .filter-chip.active { border-color: var(--accent); color: var(--text); background: var(--surface2); }
+  .filter-chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  /* ── TABLE AREA ── */
+  .table-wrap { padding: 24px; overflow-x: auto; }
+
+  .periodic-grid {
+    display: grid;
+    grid-template-columns: repeat(18, var(--cell-size));
+    grid-template-rows: repeat(10, var(--cell-size));
+    gap: 3px;
+    width: fit-content;
+    margin: 0 auto;
+  }
+
+  /* Gap row between main table and lanthanides */
+  .gap-row { grid-column: 1 / -1; height: 12px; }
+
+  .cell {
+    width: var(--cell-size); height: var(--cell-size);
+    border-radius: 6px; cursor: pointer; position: relative;
+    transition: transform .15s, box-shadow .15s;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    border: 1px solid rgba(255,255,255,0.08);
+    overflow: hidden;
+  }
+  .cell:hover { transform: scale(1.12); z-index: 10; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
+  .cell.dim { opacity: 0.15; pointer-events: none; }
+  .cell .c-num { font-size: 9px; color: rgba(0,0,0,0.55); position: absolute; top: 4px; left: 5px; font-family: 'Space Mono', monospace; }
+  .cell .c-sym { font-family: 'Space Mono', monospace; font-weight: 700; font-size: 16px; color: rgba(0,0,0,0.85); line-height: 1; }
+  .cell .c-name { font-size: 7px; color: rgba(0,0,0,0.6); margin-top: 2px; text-align: center; padding: 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; text-align: center; }
+  .cell .c-mass { font-size: 7px; color: rgba(0,0,0,0.5); font-family: 'Space Mono', monospace; }
+  .cell.has-detail { border: 1.5px solid rgba(255,255,255,0.2); }
+
+  /* Group & period labels */
+  .g-label, .p-label { display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--text-muted); font-family: 'Space Mono', monospace; }
+
+  /* Lanthanide/Actinide labels */
+  .la-label { display: flex; align-items: center; justify-content: flex-end; padding-right: 8px; font-size: 10px; color: var(--text-muted); grid-column: 1 / 4; }
+
+  /* ── MODAL ── */
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 500; display: none; backdrop-filter: blur(4px); align-items: center; justify-content: center; }
+  .overlay.open { display: flex; }
+
+  .modal {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; max-width: 680px; width: 90vw; max-height: 90vh;
+    overflow-y: auto; position: relative; animation: slideUp .25s ease;
+  }
+  @keyframes slideUp { from { transform: translateY(30px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+  .modal-close {
+    position: absolute; top: 14px; right: 16px; background: var(--surface2);
+    border: 1px solid var(--border); border-radius: 8px; width: 32px; height: 32px;
+    cursor: pointer; color: var(--text-muted); font-size: 18px; line-height: 32px;
+    text-align: center; z-index: 10;
+  }
+  .modal-close:hover { color: var(--text); }
+
+  .modal-header { padding: 28px 28px 20px; display: flex; gap: 20px; align-items: flex-start; }
+  .el-badge {
+    min-width: 100px; height: 100px; border-radius: 12px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .el-badge .sym { font-family: 'Space Mono', monospace; font-weight: 700; font-size: 36px; color: rgba(0,0,0,0.85); }
+  .el-badge .num { font-size: 13px; color: rgba(0,0,0,0.6); font-family: 'Space Mono', monospace; }
+
+  .el-info h2 { font-size: 26px; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+  .el-info .cat-pill { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 11px; background: var(--surface2); border: 1px solid var(--border); color: var(--text-muted); margin-bottom: 8px; }
+  .el-info p { color: var(--text-muted); font-size: 14px; line-height: 1.6; }
+
+  .modal-img { width: 100%; height: 180px; object-fit: cover; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--surface2); }
+  .modal-img-placeholder { height: 80px; background: var(--surface2); display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: 13px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+
+  .modal-body { padding: 20px 28px 28px; }
+  .props-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+  .prop-card { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .prop-card .label { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
+  .prop-card .value { font-size: 15px; font-weight: 600; color: var(--text); font-family: 'Space Mono', monospace; }
+
+  .section-title { font-size: 13px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.08em; margin: 16px 0 8px; }
+  .desc-text { font-size: 14px; line-height: 1.7; color: var(--text); background: var(--surface2); border-radius: 10px; padding: 14px; border: 1px solid var(--border); margin-bottom: 14px; }
+  .uses-text { font-size: 14px; line-height: 1.7; color: var(--text-muted); }
+  .fun-fact { background: linear-gradient(135deg, #1a1a30, #1c1c35); border: 1px solid var(--accent); border-radius: 10px; padding: 14px 16px; font-size: 14px; font-style: italic; color: var(--accent2); margin-top: 14px; }
+
+  .modal-footer { padding: 14px 28px 20px; border-top: 1px solid var(--border); display: flex; gap: 10px; }
+
+  /* ── LEGEND ── */
+  .legend { padding: 16px 24px; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 10px; }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
+  .legend-dot { width: 14px; height: 14px; border-radius: 3px; flex-shrink: 0; }
+
+  /* ── STATE FILTER PILLS ── */
+  .state-bar { display: flex; gap: 8px; padding: 10px 24px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  .state-count { font-size: 12px; color: var(--text-muted); padding: 4px 10px; background: var(--surface2); border-radius: 20px; }
+
+  /* ── ABOUT AUTHOR ── */
+  .author-section {
+    margin: 0; padding: 48px 24px 40px;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .author-inner {
+    max-width: 780px; margin: 0 auto;
+    display: flex; gap: 36px; align-items: flex-start; flex-wrap: wrap;
+  }
+  .author-avatar {
+    width: 88px; height: 88px; border-radius: 50%; flex-shrink: 0;
+    background-image: url("../img/mypic.jpeg");
+    display: flex; align-items: center; justify-content: center;
+    font-size: 32px; font-weight: 700; color: #fff;
+    font-family: 'Space Mono', monospace;
+    border: 3px solid var(--border);
+  }
+  .author-content { flex: 1; min-width: 220px; }
+  .author-tag { font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent2); font-weight: 600; margin-bottom: 6px; }
+  .author-name { font-size: 24px; font-weight: 700; color: var(--text); margin-bottom: 6px; }
+  .author-role { font-size: 14px; color: var(--text-muted); margin-bottom: 14px; }
+  .author-bio { font-size: 14px; line-height: 1.75; color: var(--text-muted); max-width: 520px; margin-bottom: 20px; border-left: 2px solid var(--accent); padding-left: 14px; }
+  .author-links { display: flex; gap: 10px; flex-wrap: wrap; }
+  .author-link {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 7px 14px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--surface2);
+    color: var(--text-muted); font-size: 13px; font-weight: 500;
+    text-decoration: none; transition: all .2s; font-family: inherit;
+  }
+  .author-link:hover { border-color: var(--accent); color: var(--accent); background: var(--bg); }
+  .author-link.email:hover { border-color: var(--accent2); color: var(--accent2); }
+  .author-link svg { width: 15px; height: 15px; fill: currentColor; flex-shrink: 0; }
+  .author-divider { width: 1px; background: var(--border); align-self: stretch; margin: 0 8px; }
+  .author-stats { display: flex; gap: 24px; padding-top: 20px; border-top: 1px solid var(--border); margin-top: 20px; flex-wrap: wrap; }
+  .author-stat .s-num { font-size: 22px; font-weight: 700; color: var(--text); font-family: 'Space Mono', monospace; }
+  .author-stat .s-label { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
+  footer {
+    text-align: center; padding: 16px 24px;
+    font-size: 12px; color: var(--text-muted);
+    border-top: 1px solid var(--border);
+    background: var(--bg);
+  }
+  footer a { color: var(--accent2); text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
+
+  /* Responsive */
+  @media (max-width: 700px) {
+    :root { --cell-size: 38px; }
+    .cell .c-sym { font-size: 11px; }
+    .cell .c-name, .cell .c-mass { display: none; }
+    .props-grid { grid-template-columns: 1fr; }
+    .modal-header { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">⚛ Periodic Table<span>118 Elements · Interactive</span></div>
+
+  <div class="search-wrap">
+    <span class="ic">🔍</span>
+    <input type="text" id="search-input" placeholder="Search element or symbol…" autocomplete="off">
+    <div id="search-results"></div>
+  </div>
+
+  <div class="header-btns">
+    <a href="/download/periodic-table-pdf" class="btn-pill primary">⬇ Download Poster PDF</a>
+  </div>
+</header>
+
+<div class="filter-bar" id="filter-bar">
+  <button class="filter-chip active" data-cat="all">All Elements</button>
+  {% for cat, label in categories.items() %}
+  <button class="filter-chip" data-cat="{{ cat }}"
+    style="--dot-color: {{ category_colors[cat] }}">{{ label }}</button>
+  {% endfor %}
+</div>
+
+<div class="state-bar">
+  <span class="state-count" id="count-all">118 elements total</span>
+  <span class="state-count">🔴 Gas · 🔵 Solid · 🟡 Liquid</span>
+</div>
+
+<div class="table-wrap">
+  <div class="periodic-grid" id="periodic-grid">
+  </div>
+</div>
+
+<div class="legend" id="legend">
+  {% for cat, label in categories.items() %}
+  <div class="legend-item">
+    <div class="legend-dot" style="background: {{ category_colors[cat] }}; border: 1px solid rgba(0,0,0,0.15);"></div>
+    <span>{{ label }}</span>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- MODAL -->
+<div class="overlay" id="modal-overlay">
+  <div class="modal" id="modal">
+    <button class="modal-close" id="modal-close">✕</button>
+    <div class="modal-header">
+      <div class="el-badge" id="el-badge">
+        <span class="sym" id="m-sym">H</span>
+        <span class="num" id="m-num">1</span>
+      </div>
+      <div class="el-info">
+        <h2 id="m-name">Hydrogen</h2>
+        <div class="cat-pill" id="m-cat">Nonmetal</div>
+        <p id="m-mass">Atomic mass: 1.008 u</p>
+      </div>
+    </div>
+    <div id="m-img-wrap"></div>
+    <div class="modal-body">
+      <div class="props-grid" id="m-props"></div>
+      <div class="section-title">About</div>
+      <div class="desc-text" id="m-desc"></div>
+      <div class="section-title">Common Uses</div>
+      <div class="uses-text" id="m-uses"></div>
+      <div class="fun-fact" id="m-fact"></div>
+    </div>
+    <div class="modal-footer" id="modal-footer">
+      <a class="btn-pill primary" id="dl-btn" href="#">⬇ Download Element PDF</a>
+      <button class="btn-pill" id="share-btn">🔗 Copy Link</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const ELEMENTS = {{ elements | tojson }};
+const CATEGORY_COLORS = {{ category_colors | tojson }};
+const CATEGORY_LABELS = {{ categories | tojson }};
+
+// Build grid
+const grid = document.getElementById('periodic-grid');
+
+function buildGrid() {
+  grid.innerHTML = '';
+  // Period labels column (optional), 18 cols + fill
+  for (let period = 1; period <= 7; period++) {
+    for (let g = 1; g <= 18; g++) {
+      const cell = document.createElement('div');
+      cell.style.gridColumn = g;
+      cell.style.gridRow = period;
+      // Find element at this position
+      const el = Object.values(ELEMENTS).find(e => e.period === period && e.group === g);
+      if (el) {
+        cell.className = 'cell' + (el.has_detail ? ' has-detail' : '');
+        cell.style.background = el.color;
+        cell.dataset.num = el.number;
+        cell.dataset.cat = el.category;
+        cell.innerHTML = `
+          <span class="c-num">${el.number}</span>
+          <span class="c-sym">${el.symbol}</span>
+          <span class="c-name">${el.name}</span>
+          ${el.mass ? `<span class="c-mass">${el.mass}</span>` : ''}
+        `;
+        cell.addEventListener('click', () => openModal(el.number));
+      } else {
+        cell.style.visibility = 'hidden';
+      }
+      grid.appendChild(cell);
+    }
+  }
+
+  // Gap
+  const gap = document.createElement('div');
+  gap.className = 'gap-row';
+  gap.style.gridColumn = '1 / -1';
+  gap.style.gridRow = '8';
+  grid.appendChild(gap);
+
+  // Lanthanide / Actinide rows (row 9, 10)
+  for (let period = 9; period <= 10; period++) {
+    // Label
+    const lbl = document.createElement('div');
+    lbl.className = 'la-label';
+    lbl.style.gridColumn = '1 / 4';
+    lbl.style.gridRow = period;
+    lbl.textContent = period === 9 ? 'Lanthanides (57–71)' : 'Actinides (89–103)';
+    grid.appendChild(lbl);
+
+    for (let g = 4; g <= 17; g++) {
+      const cell = document.createElement('div');
+      cell.style.gridColumn = g;
+      cell.style.gridRow = period;
+      const el = Object.values(ELEMENTS).find(e => e.period === period && e.group === g);
+      if (el) {
+        cell.className = 'cell' + (el.has_detail ? ' has-detail' : '');
+        cell.style.background = el.color;
+        cell.dataset.num = el.number;
+        cell.dataset.cat = el.category;
+        cell.innerHTML = `
+          <span class="c-num">${el.number}</span>
+          <span class="c-sym">${el.symbol}</span>
+          <span class="c-name">${el.name}</span>
+        `;
+        cell.addEventListener('click', () => openModal(el.number));
+      } else {
+        cell.style.visibility = 'hidden';
+      }
+      grid.appendChild(cell);
+    }
+  }
+}
+
+buildGrid();
+
+// ── MODAL ──
+async function openModal(num) {
+  const overlay = document.getElementById('modal-overlay');
+  overlay.classList.add('open');
+  document.body.style.overflow = 'hidden';
+
+  const res = await fetch(`/api/element/${num}`);
+  const el = await res.json();
+
+  const color = CATEGORY_COLORS[el.category] || '#cccccc';
+  document.getElementById('el-badge').style.background = color;
+  document.getElementById('m-sym').textContent = el.symbol;
+  document.getElementById('m-num').textContent = el.number;
+  document.getElementById('m-name').textContent = el.name;
+  document.getElementById('m-cat').textContent = CATEGORY_LABELS[el.category] || el.category;
+  document.getElementById('m-mass').textContent = el.mass ? `Atomic mass: ${el.mass} u` : '';
+  document.getElementById('m-desc').textContent = el.description || '—';
+  document.getElementById('m-uses').textContent = el.uses || '—';
+  document.getElementById('m-fact').textContent = el.fun_fact ? `💡 ${el.fun_fact}` : '';
+
+  // Image
+  const imgWrap = document.getElementById('m-img-wrap');
+  if (el.img) {
+    imgWrap.innerHTML = `<img src="${el.img}" class="modal-img" onerror="this.parentNode.innerHTML='<div class=modal-img-placeholder>No image available</div>'" alt="${el.name}">`;
+  } else {
+    imgWrap.innerHTML = `<div class="modal-img-placeholder">No image available for this element</div>`;
+  }
+
+  // Props
+  const props = [
+    ['State', el.state || '—'],
+    ['Electron Config', el.electron_config || '—'],
+    ['Melting Point', el.melting !== null && el.melting !== undefined ? `${el.melting} °C` : '—'],
+    ['Boiling Point', el.boiling !== null && el.boiling !== undefined ? `${el.boiling} °C` : '—'],
+    ['Density', el.density ? `${el.density} g/cm³` : '—'],
+    ['Discovered', el.discovered ? (el.discovered < 0 ? `${Math.abs(el.discovered)} BCE` : el.discovered) : '—'],
+    ['Discoverer', el.discoverer || '—'],
+    ['Period / Group', `${el.period} / ${el.group || '—'}`],
+  ];
+  document.getElementById('m-props').innerHTML = props.map(([l, v]) =>
+    `<div class="prop-card"><div class="label">${l}</div><div class="value">${v}</div></div>`
+  ).join('');
+
+  document.getElementById('dl-btn').href = `/download/element-pdf/${num}`;
+  document.getElementById('share-btn').onclick = () => {
+    navigator.clipboard?.writeText(window.location.origin + `/?el=${num}`).then(() => {
+      document.getElementById('share-btn').textContent = '✓ Copied!';
+      setTimeout(() => document.getElementById('share-btn').textContent = '🔗 Copy Link', 2000);
+    });
+  };
+}
+
+document.getElementById('modal-close').addEventListener('click', closeModal);
+document.getElementById('modal-overlay').addEventListener('click', e => { if (e.target === e.currentTarget) closeModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+function closeModal() {
+  document.getElementById('modal-overlay').classList.remove('open');
+  document.body.style.overflow = '';
+}
+
+// Check URL param
+const urlEl = new URLSearchParams(window.location.search).get('el');
+if (urlEl) openModal(parseInt(urlEl));
+
+// ── FILTER ──
+document.getElementById('filter-bar').addEventListener('click', e => {
+  const chip = e.target.closest('.filter-chip');
+  if (!chip) return;
+  document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+  chip.classList.add('active');
+  const cat = chip.dataset.cat;
+  document.querySelectorAll('.cell').forEach(cell => {
+    if (cat === 'all' || cell.dataset.cat === cat) {
+      cell.classList.remove('dim');
+    } else {
+      cell.classList.add('dim');
+    }
+  });
+});
+
+// ── SEARCH ──
+const searchInput = document.getElementById('search-input');
+const searchResults = document.getElementById('search-results');
+
+searchInput.addEventListener('input', async () => {
+  const q = searchInput.value.trim();
+  if (!q) { searchResults.style.display = 'none'; return; }
+  const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+  const items = await res.json();
+  if (!items.length) { searchResults.style.display = 'none'; return; }
+  searchResults.style.display = 'block';
+  searchResults.innerHTML = items.slice(0, 8).map(el => `
+    <div class="sr-item" onclick="openModal(${el.number}); searchResults.style.display='none'; searchInput.value='';">
+      <span class="sr-sym" style="color: ${el.color || '#888'}">${el.symbol}</span>
+      <span>${el.name} <small style="color:#888">#${el.number}</small></span>
+    </div>
+  `).join('');
+});
+
+document.addEventListener('click', e => {
+  if (!document.querySelector('.search-wrap').contains(e.target)) searchResults.style.display = 'none';
+});
+</script>
+<!-- ABOUT THE AUTHOR -->
+<section class="author-section">
+  <div class="author-inner">
+    <div class="author-content">
+      <div class="author-tag">About the Developer</div>
+      <div class="author-name">Misbah Ahmed</div>
+      <div class="author-role">AI &amp; Science Enthusiast</div>
+      <div class="author-bio">
+        Built this interactive periodic table to make chemistry more accessible and engaging for everyone — students, educators, and curious minds alike. Feel free to reach out with suggestions, feedback, or just to say hello!
+      </div>
+      <div class="author-links">
+        <!-- GitHub -->
+        <a class="author-link" href="https://github.com/misbahofficial" target="_blank" rel="noopener" title="GitHub">
+          <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
+          GitHub
+        </a>
+        <!-- LinkedIn -->
+        <a class="author-link" href="https://www.linkedin.com/in/misbah-ahmed-354510193/" target="_blank" rel="noopener" title="LinkedIn">
+          <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 0 1-2.063-2.065 2.064 2.064 0 1 1 2.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>
+          LinkedIn
+        </a>
+        <!-- Email -->
+        <a class="author-link email" href="mailto:misbah2025@proton.me" title="Send Email">
+          <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>
+          misbah2025@proton.me
+        </a>
+      </div>
+      <div class="author-stats">
+        <div class="author-stat"><div class="s-num">118</div><div class="s-label">Elements covered</div></div>
+        <div class="author-stat"><div class="s-num">26</div><div class="s-label">Detailed profiles</div></div>
+        <div class="author-stat"><div class="s-num">2</div><div class="s-label">PDF export types</div></div>
+        <div class="author-stat"><div class="s-num">∞</div><div class="s-label">Curiosity supported</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  Built with ❤️ by <a href="https://www.linkedin.com/in/misbah-ahmed-354510193/" target="_blank">Misbah Ahmed</a> &nbsp;·&nbsp;
+  Powered by Flask &amp; Python &nbsp;·&nbsp;
+  <a href="/download/periodic-table-pdf">Download Poster PDF</a>
+</footer>
+
+</body>
+</html>
